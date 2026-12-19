@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CodeAlpha FAQ Chatbot</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; padding: 20px 14px;
+      font-family: Arial, sans-serif; color: #172033;
+      background: linear-gradient(135deg, #eaf0ff, #f6edff);
+      display: flex; justify-content: center; align-items: center;
+    }
+    .app {
+      width: 100%; max-width: 720px; background: #fff;
+      border-radius: 18px; overflow: hidden;
+      box-shadow: 0 12px 36px rgba(38, 56, 91, .13);
+    }
+    header { padding: 22px; color: white; background: #3157c8; }
+    header h1 { margin: 0 0 7px; font-size: 23px; }
+    header p { margin: 0; font-size: 14px; line-height: 1.5; }
+    #chat {
+      height: 390px; overflow-y: auto; padding: 18px;
+      display: flex; flex-direction: column; gap: 12px;
+      background: #fbfcff;
+    }
+    .message {
+      max-width: 88%; padding: 12px 15px; border-radius: 14px;
+      font-size: 14px; line-height: 1.5; white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .bot { align-self: flex-start; background: #edf1fb; border-bottom-left-radius: 4px; }
+    .user { align-self: flex-end; background: #3157c8; color: white; border-bottom-right-radius: 4px; }
+    form { display: flex; gap: 9px; padding: 16px; border-top: 1px solid #edf0f6; }
+    input {
+      flex: 1; min-width: 0; padding: 13px;
+      border: 1px solid #d7ddec; border-radius: 11px; font-size: 15px;
+    }
+    button {
+      border: 0; border-radius: 11px; padding: 0 19px;
+      background: #3157c8; color: white; font-size: 15px;
+      font-weight: bold; cursor: pointer;
+    }
+    button:disabled { opacity: .6; }
+    .note { padding: 0 18px 17px; color: #748096; font-size: 12px; }
+    @media (max-width: 430px) {
+      #chat { height: 58vh; }
+      header h1 { font-size: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>CodeAlpha FAQ Chatbot</h1>
+      <p>Ask a question about the CodeAlpha AI internship.</p>
+    </header>
+    <section id="chat" aria-live="polite">
+      <div class="message bot">Hello! Ask me about internship tasks, GitHub uploads, LinkedIn, submissions, or certificates.</div>
+    </section>
+    <form id="chatForm">
+      <input id="question" type="text" placeholder="Type your question..." autocomplete="off" required>
+      <button id="sendButton" type="submit">Send</button>
+    </form>
+    <div class="note">Uses text cleaning, tokenization, stop-word removal, and cosine similarity. Runs directly in your browser.</div>
+  </main>
+
+  <script>
+    // FAQ collection based on the CodeAlpha internship instruction PDF.
+    const faqs = [
+      {
+        question: "How many tasks should I complete?",
+        answer: "According to the internship instructions, complete at least 2 tasks (you may complete 3) from the 4 tasks listed in your domain."
+      },
+      {
+        question: "What are the AI internship tasks?",
+        answer: "The four AI tasks listed are: 1. Language Translation Tool, 2. Chatbot for FAQs, 3. Music Generation with AI, and 4. Object Detection and Tracking."
+      },
+      {
+        question: "How do I upload my project to GitHub?",
+        answer: "Upload your complete project source code to a GitHub repository. The instructions specify the repository name format: CodeAlpha_ProjectName."
+      },
+      {
+        question: "What should I name my GitHub repository?",
+        answer: "Use the repository naming format CodeAlpha_ProjectName. For this project, use CodeAlpha_FAQ_Chatbot."
+      },
+      {
+        question: "How do I submit my completed task?",
+        answer: "Submit your completed task using the Submission Form shared in your respective WhatsApp group. Follow the instructions in that form."
+      },
+      {
+        question: "Do I need to post a video?",
+        answer: "Yes. Post a video explanation of your project on LinkedIn and include your GitHub repository link."
+      },
+      {
+        question: "Should I share my internship status on LinkedIn?",
+        answer: "Yes. Share your internship status on LinkedIn and tag @CodeAlpha."
+      },
+      {
+        question: "How can I get the internship certificate?",
+        answer: "The instructions state that completing fewer than the required minimum of two tasks is incomplete. Complete at least two tasks and submit them as instructed. A completion certificate is listed among the internship perks."
+      },
+      {
+        question: "What is the FAQ chatbot task?",
+        answer: "Collect questions and answers about a topic or product, preprocess text using an NLP library such as NLTK or SpaCy, match the user's question to the most similar FAQ using cosine similarity or intent matching, and display the matching answer."
+      },
+      {
+        question: "What is CodeAlpha?",
+        answer: "The document describes CodeAlpha as a software development company focused on innovation and emerging technologies. Its AI internship gives students hands-on experience with AI model development, machine learning workflows, and real-time data processing."
+      }
+    ];
+
+    const stopWords = new Set([
+      "a", "an", "the", "is", "are", "am", "i", "you", "we", "to", "of",
+      "for", "in", "on", "do", "does", "how", "what", "my", "me", "can",
+      "should", "it", "and", "or", "with", "about", "please", "tell", "your"
+    ]);
+
+    // NLP preprocessing: lowercase, clean punctuation, tokenize, and remove stop words.
+    function preprocess(text) {
+      return text.toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter(word => word.length > 1 && !stopWords.has(word));
+    }
+
+    // Create term-frequency vectors for cosine similarity.
+    function makeVector(tokens, vocabulary) {
+      const vector = new Array(vocabulary.length).fill(0);
+      for (const token of tokens) {
+        const position = vocabulary.indexOf(token);
+        if (position !== -1) vector[position] += 1;
+      }
+      return vector;
+    }
+
+    function cosineSimilarity(vectorA, vectorB) {
+      let dotProduct = 0;
+      let magnitudeA = 0;
+      let magnitudeB = 0;
+
+      for (let i = 0; i < vectorA.length; i++) {
+        dotProduct += vectorA[i] * vectorB[i];
+        magnitudeA += vectorA[i] ** 2;
+        magnitudeB += vectorB[i] ** 2;
+      }
+
+      if (magnitudeA === 0 || magnitudeB === 0) return 0;
+      return dotProduct / (Math.sqrt(magnitudeA) * Math.sqrt(magnitudeB));
+    }
+
+    const preparedFaqs = faqs.map(faq => ({
+      ...faq,
+      tokens: preprocess(faq.question)
+    }));
+
+    function findBestAnswer(question) {
+      const questionTokens = preprocess(question);
+      if (questionTokens.length === 0) {
+        return "Please type a question so I can help.";
+      }
+
+      const vocabulary = [...new Set([
+        ...questionTokens,
+        ...preparedFaqs.flatMap(faq => faq.tokens)
+      ])];
+
+      const userVector = makeVector(questionTokens, vocabulary);
+      let bestFaq = null;
+      let bestScore = 0;
+
+      for (const faq of preparedFaqs) {
+        const faqVector = makeVector(faq.tokens, vocabulary);
+        const score = cosineSimilarity(userVector, faqVector);
+        if (score > bestScore) {
+          bestScore = score;
+          bestFaq = faq;
+        }
+      }
+
+      if (!bestFaq || bestScore < 0.15) {
+        return "Sorry, I couldn't find a close FAQ match. Try asking about tasks, GitHub, LinkedIn, submission, or certificates.";
+      }
+      return bestFaq.answer;
+    }
+
+    const chat = document.getElementById("chat");
+    const form = document.getElementById("chatForm");
+    const input = document.getElementById("question");
+
+    function addMessage(text, sender) {
+      const message = document.createElement("div");
+      message.className = "message " + sender;
+      message.textContent = text;
+      chat.appendChild(message);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    form.addEventListener("submit", function(event) {
+      event.preventDefault();
+      const question = input.value.trim();
+      if (!question) return;
+
+      addMessage(question, "user");
+      addMessage(findBestAnswer(question), "bot");
+      input.value = "";
+      input.focus();
+    });
+  </script>
+</body>
+</html>
